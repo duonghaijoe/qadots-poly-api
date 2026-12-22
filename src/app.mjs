@@ -58,6 +58,13 @@ function whole(params, name, fallback) {
   return /^\d+$/.test(raw) ? Number(raw) : NaN;
 }
 
+// Like whole, but a price may have decimals: 7, 7.5 or 12.50.
+function amount(params, name) {
+  const raw = params.get(name);
+  if (raw === null || raw === '') return null;
+  return /^\d+(\.\d+)?$/.test(raw) ? Number(raw) : NaN;
+}
+
 // Reads limit and offset.
 function pageOf(params) {
   const limit = whole(params, 'limit', DEFAULT_PAGE_SIZE);
@@ -86,6 +93,11 @@ export function appFor(info = {}, store = storeOf()) {
       if (page.error) return json(res, 400, { error: page.error });
       const maxStock = whole(url.searchParams, 'maxStock', null);
       if (Number.isNaN(maxStock)) return json(res, 400, { error: 'maxStock must be a whole number, 0 or more' });
+      const minPrice = amount(url.searchParams, 'minPrice');
+      if (Number.isNaN(minPrice)) return json(res, 400, { error: 'minPrice must be a number, 0 or more' });
+      const maxPrice = amount(url.searchParams, 'maxPrice');
+      if (Number.isNaN(maxPrice)) return json(res, 400, { error: 'maxPrice must be a number, 0 or more' });
+      if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) return json(res, 400, { error: 'minPrice must not be above maxPrice' });
       const sort = url.searchParams.get('sort') || null;
       if (sort !== null && !Object.hasOwn(SORTS, sort)) return json(res, 400, { error: `sort must be one of: ${Object.keys(SORTS).join(', ')}` });
       // Ids only grow, so id order is stable: a product keeps its place as others are added or changed.
@@ -101,6 +113,9 @@ export function appFor(info = {}, store = storeOf()) {
       if (q) products = products.filter((p) => p.name.toLowerCase().includes(q));
       // Low stock: at most maxStock left, so maxStock=0 lists the sold out products.
       if (maxStock !== null) products = products.filter((p) => p.stock <= maxStock);
+      // Price range, both ends included.
+      if (minPrice !== null) products = products.filter((p) => p.price >= minPrice);
+      if (maxPrice !== null) products = products.filter((p) => p.price <= maxPrice);
       if (sort) products.sort(SORTS[sort]);
       return json(res, 200, { products: products.slice(page.offset, page.offset + page.limit), total: products.length });
     }

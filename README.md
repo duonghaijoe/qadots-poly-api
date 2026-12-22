@@ -19,6 +19,7 @@ Lists the catalog one page at a time, in id order (oldest first) unless `sort` s
 | `tag`     | Only products with this tag (whole tag, case-insensitive, surrounding spaces ignored). Empty means no filter. |
 | `category` | Only products in this category (whole name, case-insensitive, surrounding spaces ignored). A category no product has lists nothing (`total` 0). A tag of the same name does not count. Empty means no filter. |
 | `maxStock` | Only products with at most this many in stock, a whole number, 0 or more; `maxStock=0` lists the sold out products. Empty means no filter. |
+| `inStock` | `inStock=true` lists only products with stock above 0, `inStock=false` only the sold out ones (stock 0). Any other value, empty included, answers 400. |
 | `minPrice` / `maxPrice` | Only products whose price is at least `minPrice` / at most `maxPrice`, both ends included. A number 0 or more (decimals allowed, e.g. `6.75`). Empty means no bound. `minPrice` above `maxPrice` answers 400. |
 | `sort`    | `price` lists the cheapest first, `-price` the most expensive first; equal prices keep id order. Without it, id order. Any other value answers 400 naming the allowed values. |
 
@@ -26,9 +27,9 @@ Lists the catalog one page at a time, in id order (oldest first) unless `sort` s
 { "products": [{ "id": 1, "name": "Coffee beans", "price": 12.5, "stock": 40, "category": null, "tags": ["coffee", "organic", "sale"] }], "total": 3 }
 ```
 
-`total` counts every product that matches (after the `q`, `tag`, `category`, `maxStock` and price filters), not just this page, so the storefront can work out the number of pages.
+`total` counts every product that matches (after the `q`, `tag`, `category`, `maxStock`, `inStock` and price filters), not just this page, so the storefront can work out the number of pages.
 
-An unknown `sort`, a `minPrice` or `maxPrice` that is not a number 0 or more (or a `minPrice` above `maxPrice`), a `maxStock` that is not a whole number 0 or more, or a `limit` or `offset` that is negative, zero (for limit), not a whole number, or a limit above 100 answers `400 {"error": "..."}` naming the parameter.
+An unknown `sort`, an `inStock` other than `true` or `false`, a `minPrice` or `maxPrice` that is not a number 0 or more (or a `minPrice` above `maxPrice`), a `maxStock` that is not a whole number 0 or more, or a `limit` or `offset` that is negative, zero (for limit), not a whole number, or a limit above 100 answers `400 {"error": "..."}` naming the parameter.
 
 `POST /api/products` takes an optional `category` (a non-blank string, trimmed); products created without one, like the seeded ones, have `category: null`.
 

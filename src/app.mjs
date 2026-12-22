@@ -98,6 +98,9 @@ export function appFor(info = {}, store = storeOf()) {
       const maxPrice = amount(url.searchParams, 'maxPrice');
       if (Number.isNaN(maxPrice)) return json(res, 400, { error: 'maxPrice must be a number, 0 or more' });
       if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) return json(res, 400, { error: 'minPrice must not be above maxPrice' });
+      // Only exactly true or false; unlike the other filters an empty value is refused, not ignored.
+      const inStock = url.searchParams.get('inStock');
+      if (inStock !== null && inStock !== 'true' && inStock !== 'false') return json(res, 400, { error: 'inStock must be true or false' });
       const sort = url.searchParams.get('sort') || null;
       if (sort !== null && !Object.hasOwn(SORTS, sort)) return json(res, 400, { error: `sort must be one of: ${Object.keys(SORTS).join(', ')}` });
       // Ids only grow, so id order is stable: a product keeps its place as others are added or changed.
@@ -116,6 +119,7 @@ export function appFor(info = {}, store = storeOf()) {
       // Price range, both ends included.
       if (minPrice !== null) products = products.filter((p) => p.price >= minPrice);
       if (maxPrice !== null) products = products.filter((p) => p.price <= maxPrice);
+      if (inStock !== null) products = products.filter((p) => (p.stock > 0) === (inStock === 'true'));
       if (sort) products.sort(SORTS[sort]);
       return json(res, 200, { products: products.slice(page.offset, page.offset + page.limit), total: products.length });
     }

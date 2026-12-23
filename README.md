@@ -34,3 +34,16 @@ An unknown `sort`, an `inStock` other than `true` or `false`, a `minPrice` or `m
 `POST /api/products` takes an optional `category` (a non-blank string, trimmed); products created without one, like the seeded ones, have `category: null`.
 
 Calls with no parameters now get the first 20 products, not the whole catalog: page through with `offset` to get the rest.
+
+## GET /api/products/summary
+
+Sums up the catalog in one object, so the storefront can show it without loading every product:
+
+```json
+{ "count": 3, "inStock": 3, "outOfStock": 0, "minPrice": 6.75, "maxPrice": 12.5, "avgPrice": 9.08 }
+```
+
+- `count`: how many products match; `inStock` counts those with stock above 0 and `outOfStock` the rest, so the two add up to `count`.
+- `minPrice`, `maxPrice`: the lowest and highest price; `avgPrice`: the average price rounded to 2 decimals. All three are `null` when `count` is 0.
+
+It takes the same filters as the list (`q`, `tag`, `category`, `minPrice`, `maxPrice`, `maxStock`, `inStock`) and sums up only the products that match; a bad filter value answers the same 400 as the list. `limit`, `offset` and `sort` do not apply.

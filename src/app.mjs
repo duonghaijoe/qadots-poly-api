@@ -170,6 +170,8 @@ export function appFor(info = {}, store = storeOf()) {
         // A restock can send { delta } (how many came in or went out) instead of the new { stock }.
         const next = b.delta !== undefined ? product.stock + b.delta : b.stock;
         if (!Number.isInteger(next)) return json(res, 400, { error: 'stock must be a whole number' });
+        // Nothing is stored unless the result is 0 or more, so a refused change leaves the product as it was.
+        if (next < 0) return json(res, 400, { error: b.delta !== undefined ? `stock cannot go below 0: ${product.stock} in stock, delta ${b.delta}` : 'stock must be 0 or more' });
         product.stock = next;
         return json(res, 200, product);
       }

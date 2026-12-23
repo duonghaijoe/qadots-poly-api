@@ -81,6 +81,53 @@ const SORTS = {
   '-price': (a, b) => b.price - a.price,
 };
 
+// The filters the list and the summary share: { products } that match, in id order, or { error } for a bad value.
+function matching(params, store) {
+  const maxStock = whole(params, 'maxStock', null);
+  if (Number.isNaN(maxStock)) return { error: 'maxStock must be a whole number, 0 or more' };
+  const minPrice = amount(params, 'minPrice');
+  if (Number.isNaN(minPrice)) return { error: 'minPrice must be a number, 0 or more' };
+  const maxPrice = amount(params, 'maxPrice');
+  if (Number.isNaN(maxPrice)) return { error: 'maxPrice must be a number, 0 or more' };
+  if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) return { error: 'minPrice must not be above maxPrice' };
+  // Only exactly true or false; unlike the other filters an empty value is refused, not ignored.
+  const inStock = params.get('inStock');
+  if (inStock !== null && inStock !== 'true' && inStock !== 'false') return { error: 'inStock must be true or false' };
+  // Ids only grow, so id order is stable: a product keeps its place as others are added or changed.
+  let products = [...store.products.values()].sort((a, b) => a.id - b.id);
+  // An empty (or blank) tag means no filter; matching is whole-tag and case-insensitive.
+  const tag = (params.get('tag') ?? '').trim().toLowerCase();
+  if (tag) products = products.filter((p) => p.tags.some((t) => t.toLowerCase() === tag));
+  // Category matches the same way as tag: whole name, case-insensitive; an unknown one lists nothing.
+  const category = (params.get('category') ?? '').trim().toLowerCase();
+  if (category) products = products.filter((p) => p.category?.toLowerCase() === category);
+  // Search: the name has q in it as plain text, any case; an empty (or blank) q lists everything.
+  const q = (params.get('q') ?? '').trim().toLowerCase();
+  if (q) products = products.filter((p) => p.name.toLowerCase().includes(q));
+  // Low stock: at most maxStock left, so maxStock=0 lists the sold out products.
+  if (maxStock !== null) products = products.filter((p) => p.stock <= maxStock);
+  // Price range, both ends included.
+  if (minPrice !== null) products = products.filter((p) => p.price >= minPrice);
+  if (maxPrice !== null) products = products.filter((p) => p.price <= maxPrice);
+  if (inStock !== null) products = products.filter((p) => (p.stock > 0) === (inStock === 'true'));
+  return { products };
+}
+
+// Sums up products for the storefront; prices are null when there are none.
+function summaryOf(products) {
+  const prices = products.map((p) => p.price);
+  const inStock = products.filter((p) => p.stock > 0).length;
+  const avg = prices.length ? Math.round((prices.reduce((a, b) => a + b, 0) / prices.length) * 100) / 100 : null;
+  return {
+    count: products.length,
+    inStock,
+    outOfStock: products.length - inStock,
+    minPrice: prices.length ? Math.min(...prices) : null,
+    maxPrice: prices.length ? Math.max(...prices) : null,
+    avgPrice: avg,
+  };
+}
+
 export function appFor(info = {}, store = storeOf()) {
   return async (req, res) => {
     const url = new URL(req.url, 'http://x');
@@ -91,37 +138,18 @@ export function appFor(info = {}, store = storeOf()) {
     if (path === '/api/products' && req.method === 'GET') {
       const page = pageOf(url.searchParams);
       if (page.error) return json(res, 400, { error: page.error });
-      const maxStock = whole(url.searchParams, 'maxStock', null);
-      if (Number.isNaN(maxStock)) return json(res, 400, { error: 'maxStock must be a whole number, 0 or more' });
-      const minPrice = amount(url.searchParams, 'minPrice');
-      if (Number.isNaN(minPrice)) return json(res, 400, { error: 'minPrice must be a number, 0 or more' });
-      const maxPrice = amount(url.searchParams, 'maxPrice');
-      if (Number.isNaN(maxPrice)) return json(res, 400, { error: 'maxPrice must be a number, 0 or more' });
-      if (minPrice !== null && maxPrice !== null && minPrice > maxPrice) return json(res, 400, { error: 'minPrice must not be above maxPrice' });
-      // Only exactly true or false; unlike the other filters an empty value is refused, not ignored.
-      const inStock = url.searchParams.get('inStock');
-      if (inStock !== null && inStock !== 'true' && inStock !== 'false') return json(res, 400, { error: 'inStock must be true or false' });
       const sort = url.searchParams.get('sort') || null;
       if (sort !== null && !Object.hasOwn(SORTS, sort)) return json(res, 400, { error: `sort must be one of: ${Object.keys(SORTS).join(', ')}` });
-      // Ids only grow, so id order is stable: a product keeps its place as others are added or changed.
-      let products = [...store.products.values()].sort((a, b) => a.id - b.id);
-      // An empty (or blank) tag means no filter; matching is whole-tag and case-insensitive.
-      const tag = (url.searchParams.get('tag') ?? '').trim().toLowerCase();
-      if (tag) products = products.filter((p) => p.tags.some((t) => t.toLowerCase() === tag));
-      // Category matches the same way as tag: whole name, case-insensitive; an unknown one lists nothing.
-      const category = (url.searchParams.get('category') ?? '').trim().toLowerCase();
-      if (category) products = products.filter((p) => p.category?.toLowerCase() === category);
-      // Search: the name has q in it as plain text, any case; an empty (or blank) q lists everything.
-      const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
-      if (q) products = products.filter((p) => p.name.toLowerCase().includes(q));
-      // Low stock: at most maxStock left, so maxStock=0 lists the sold out products.
-      if (maxStock !== null) products = products.filter((p) => p.stock <= maxStock);
-      // Price range, both ends included.
-      if (minPrice !== null) products = products.filter((p) => p.price >= minPrice);
-      if (maxPrice !== null) products = products.filter((p) => p.price <= maxPrice);
-      if (inStock !== null) products = products.filter((p) => (p.stock > 0) === (inStock === 'true'));
+      const found = matching(url.searchParams, store);
+      if (found.error) return json(res, 400, { error: found.error });
+      const { products } = found;
       if (sort) products.sort(SORTS[sort]);
       return json(res, 200, { products: products.slice(page.offset, page.offset + page.limit), total: products.length });
+    }
+    if (path === '/api/products/summary' && req.method === 'GET') {
+      const found = matching(url.searchParams, store);
+      if (found.error) return json(res, 400, { error: found.error });
+      return json(res, 200, summaryOf(found.products));
     }
     if (path === '/api/products' && req.method === 'POST') {
       const b = await bodyOf(req);

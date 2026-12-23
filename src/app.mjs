@@ -93,8 +93,15 @@ function matching(params, store) {
   // Only exactly true or false; unlike the other filters an empty value is refused, not ignored.
   const inStock = params.get('inStock');
   if (inStock !== null && inStock !== 'true' && inStock !== 'false') return { error: 'inStock must be true or false' };
+  // A comma-separated list of ids, each a whole number above 0; ids no product has are left out.
+  const idsRaw = params.get('ids');
+  if (idsRaw !== null && !/^[1-9]\d*(,[1-9]\d*)*$/.test(idsRaw)) return { error: 'ids must be a comma-separated list of whole numbers above 0, like ids=1,3' };
   // Ids only grow, so id order is stable: a product keeps its place as others are added or changed.
   let products = [...store.products.values()].sort((a, b) => a.id - b.id);
+  if (idsRaw !== null) {
+    const wanted = new Set(idsRaw.split(',').map(Number));
+    products = products.filter((p) => wanted.has(p.id));
+  }
   // An empty (or blank) tag means no filter; matching is whole-tag and case-insensitive.
   const tag = (params.get('tag') ?? '').trim().toLowerCase();
   if (tag) products = products.filter((p) => p.tags.some((t) => t.toLowerCase() === tag));
